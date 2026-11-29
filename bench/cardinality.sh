@@ -69,8 +69,9 @@ if [[ "${1:-}" == "paths" ]]; then
 fi
 
 # Every metric the load generator writes. The total is the sum of their
-# count()s rather than count({__name__=~".+"}), which OpenObserve rejects: it
-# needs a metric name in every selector.
+# count()s rather than count({__name__=~".+"}), which OpenObserve does not
+# answer: v1.1.1 and v1.2.0 reject it ("metric name is required"), earlier
+# releases returned an empty result. A sum cannot see series outside this list.
 METRICS=(
   "codelab_api_request_duration_seconds_bucket"
   "codelab_api_request_duration_seconds_count"
