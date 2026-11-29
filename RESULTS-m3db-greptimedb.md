@@ -35,7 +35,7 @@ Ingest is the closer race:
 
 | | |
 | --- | --- |
-| Hardware | one Mac mini per system, **M6, 12 cores / 24 GB**, internal SSD, macOS 27.0: `mini4` OpenObserve, `mini5` M3DB, `mini6` GreptimeDB |
+| Hardware | one Mac mini per system, **M6, 12 cores / 24 GB**, internal SSD, macOS 27.0 |
 | Limits | none — each system had the whole box (no container, no cgroup). The load generator shared it during ingest only; nothing else ran during the query passes |
 | OpenObserve | `openobserve-v1.2.0-darwin-arm64.tar.gz` from downloads.openobserve.ai, native binary, sqlite metadata |
 | OpenObserve settings | the published `deploy/openobserve-parquet/values.yaml` env (result cache off, raised metrics query limits, `ZO_MAX_FILE_RETENTION_TIME=60`), plus `ZO_INGEST_ALLOWED_UPTO=8760` to accept 2-month-old samples. Compaction off during the backfill, on afterwards |
