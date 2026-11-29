@@ -45,7 +45,7 @@ Ingest is the closer race:
 | Data | 2026-09-28 03:00–10:00 UTC; queries end at 10:00 UTC (`END_TIME=1790589600`) |
 | Windows / step | 30m, 1h, 3h at 15 s; 6h at 30 s |
 | Filter | `path="/api/bar"` / `path=~"/api/bar"` |
-| Runs | 5 per cell, after one discarded warm-up. **Two back-to-back passes pooled**. M3DB's second pass recorded one run in the 1h, 3h and 6h unfiltered-histogram cells. Each of those requests costs 4–12 minutes. |
+| Runs | 5 per cell, after one discarded warm-up. **Two back-to-back passes pooled**. M3DB's second pass recorded one run in the 1h, 3h and 6h unfiltered-histogram cells. Each of those requests costs 3.5–12 minutes. |
 | Measured from | **the same box, over localhost** — see [How this differs from RESULTS.md](#how-this-differs-from-resultsmd) |
 | Resources | server and load generator sampled every 5 s (`ps` RSS and cumulative CPU time); M3DB's ingest every 30 s — see [Resource use](#resource-use) |
 
@@ -55,16 +55,18 @@ Each box ran its own copy of the backfill against localhost. With the same
 seed and flags, every box received the same samples.
 - **Totals:** each system received **2,218,011,632 samples** (1,680 points ×
   1,338,330 series) in 222,369 requests, with **0 retries and 0 rejected**.
-- **Checked afterwards:** every system then held exactly that many.
-  - OpenObserve: `SUM(records)` over `file_list`.
-  - GreptimeDB: `count(*)` on the physical table.
-  - M3DB: commit-log writes and coordinator remote-write samples, both 2,218,011,632 with 0 errors.
+- **Checked afterwards:**
+  - OpenObserve held exactly that many: `SUM(records)` over `file_list`.
+  - GreptimeDB held exactly that many: `count(*)` on the physical table.
+  - M3DB accepted exactly that many: commit-log writes and coordinator
+    remote-write samples, both 2,218,011,632 with 0 errors. Neither counter
+    counts what M3DB stores; the series counts below agree.
 
 | System | Backfill | Rate | Server CPU | per M samples | Peak memory | Disk at the end |
 | --- | --- | --- | --- | --- | --- | --- |
-| **OpenObserve** | **14 m 40 s** | **2.54M samples/s** | 6,032 core-s (6.9 cores) | **2.7 core-s** | 6.1 GB | 25.9 GB, uncompacted |
+| **OpenObserve** | **14 m 40 s** | **2.52M samples/s** | 6,032 core-s (6.9 cores) | **2.7 core-s** | 6.1 GB | 25.9 GB, uncompacted |
 | GreptimeDB | 18 m 17 s | 2.02M samples/s | 7,639 core-s (7.0 cores) | 3.4 core-s | 3.6 GB | 12.8 GB |
-| M3DB | 4 h 32 m 04 s | 0.136M samples/s | ≈ 115,000 core-s (7.0 cores) | ≈ 52 core-s | 14.4 GB | 11.7 GB |
+| M3DB | 4 h 32 m 04 s | 0.136M samples/s | ≈ 115,000 core-s (7.0 cores) | ≈ 52 core-s | 14.4 GB | 11.9 GB |
 
 The load generator used 0.5–0.6 cores and 2.0 GB beside OpenObserve and
 GreptimeDB.
@@ -75,7 +77,7 @@ of queries. It agrees with integrating its 30-second `ps` readings (114,200
 core-s).
 
 **M3DB's rate fell during the backfill.** It started at about 400k samples/s
-and fell to 75–150k for most of the run. Its CPU stayed at about 7 cores
+and spent most of the run between 70k and 200k (median 135k). Its CPU stayed at about 7 cores
 throughout.
 
 ## Settling
@@ -85,9 +87,9 @@ measured from the end of the backfill.
 
 | System | Settled after | Server CPU | Peak memory | What it waited for |
 | --- | --- | --- | --- | --- |
-| M3DB | ~15 min | ≈ 230 core-s | 16.7 GB | cold-write flush finished (last activity 4 min after the backfill), then 10 min idle |
-| **OpenObserve** | 19.6 min | 2,127 core-s | 7.1 GB | `file_list` full after 2.0 min; compaction switched on, merged 2,153 → 495 files in ~5 min, merged-away inputs deleted after `ZO_COMPACT_DELETE_FILES_DELAY_MINUTES=10` |
-| GreptimeDB | 24.4 min | 610 core-s | 5.2 GB | own compaction (42 → 18 SSTs), periodic memtable flush, then 10 min idle |
+| M3DB | ~15 min | ≈ 230 core-s | 17.1 GB | cold-write flush finished (last activity 4 min after the backfill), then 10 min idle |
+| OpenObserve | 19.6 min | 2,127 core-s | 7.1 GB | `file_list` full after 2.0 min; compaction switched on, merged 2,153 → 495 files in ~5 min, merged-away inputs deleted after `ZO_COMPACT_DELETE_FILES_DELAY_MINUTES=10` |
+| GreptimeDB | 24.4 min | 610 core-s | 5.2 GB | own compaction (42 → 18 SST files), periodic memtable flush (19), then 10 min idle |
 
 **Total CPU to ingest and settle** (adding the two tables above):
 
@@ -138,7 +140,7 @@ No restarts. The only errors are M3DB's two timeout cells.
 | | 6h | 6,774 | 4,350 | **67** |
 | **Geomean, 14 cells** (both timeout cells excluded) | | 4,971 | 2,950 | **36** |
 | **Geomean, 16 cells** | | — | 4,355 | **58** |
-| vs OpenObserve, 14 cells | | 137× | 81× | **1.00×** |
+| vs OpenObserve, 14 cells | | 137× | 82× | **1.00×** |
 
 **M3DB's timeouts.** Every recorded request in its 3h and 6h unfiltered cells
 failed:
@@ -161,14 +163,16 @@ GreptimeDB answers the filtered histograms in about 4.2 s at every window,
 30m included. Its query profile (`TQL ANALYZE`) shows why:
 - **Rows read:** the scan reads 1.9B of the 2.2B rows and then keeps the ~3M
   that match.
-- **No time pruning:** after compaction, 12 of its 16 data files each span
-  almost the whole 7 hours, so the time range prunes almost nothing.
+- **No time pruning:** the data region holds 16 of the 19 SST files. After
+  compaction, 12 of those 16 each span almost the whole 7 hours, so the time
+  range prunes almost nothing.
 - **No help from the index:** `path` is the 8th column of the sort key, and its
   index excluded almost nothing.
 
 An earlier load of the same data on the same box, with the same settings,
 compacted differently. It answered the 30m and 1h filtered windows in 32–40 ms
-and the 3h and 6h windows in about 2.7 s. That run's files are gone, so its
+and the 3h and 6h windows in 2.7–2.9 s. Its 16-cell geomean was 1,061 ms
+against this load's 4,355 ms. That run's files are gone, so its
 layout could not be inspected. The likeliest explanation is that its newest
 files were narrow in time. A backfill does not guarantee that, and how the
 files come out is up to GreptimeDB's compaction. The table above is the second
@@ -180,12 +184,12 @@ Per query pass, all 16 cells. Server process only:
 
 | System | Pass duration | Server CPU | Average cores in use | Peak memory |
 | --- | --- | --- | --- | --- |
-| **OpenObserve** | **29 s** | **~250 core-s** | 8.7 (peak 10.7) | 5.5 GB |
+| **OpenObserve** | **29 s** | **~270 core-s** | ~9.5 (peak 10.7) | 5.5 GB |
 | GreptimeDB | 21 min | ~2,550 core-s | 2.0 (peak 2.9) | 6.3 GB |
 | M3DB | 69 min (pass 2, single-run wide cells) – 2 h 43 min (pass 1) | ~4,500 core-s (pass 2) | 1.1 (peak 10.4) | 12.2 GB |
 
 OpenObserve spreads a query over most of the 12 cores. GreptimeDB and M3DB use
-1–2 of them per query, so most of the box sits idle while a query runs.
+1–2 of them on average, so most of the box sits idle while their queries run.
 
 ## Storage
 
@@ -193,32 +197,35 @@ After settling:
 
 | System | On disk | Of which |
 | --- | --- | --- |
-| **OpenObserve** | **2.29 GB** | data 1.540 GB + `.midx` (metrics index) 0.673 GB, 495 + 495 files; metadata 10 MB |
-| M3DB | 5.70 GB | filesets 5.4 GB, etcd 0.13 GB, index 17 MB |
+| **OpenObserve** | **2.29 GB** | data 1.540 GB + `.midx` (metrics index) 0.673 GB, 495 + 495 files; metadata 10 MB; the rest GeoIP data (61 MB) |
+| M3DB | 5.70 GB | filesets 5.4 GB, etcd 0.13 GB, index 17 MB; the other 0.15 GB not broken down |
 | GreptimeDB | 8.94 GB | 19 SSTs 7.24 GB, index 2.2 MB, manifests 0.3 MB; the other 1.7 GB of the data directory not broken down |
 
-**Disk during ingest, before compaction:**
-- OpenObserve peaked at 25.9 GB of one-minute files, until compaction merged
-  them.
-- GreptimeDB peaked at 16.2 GB.
-- M3DB peaked at 14.5 GB.
+**Peak disk**, from the 30-second samples:
+- **OpenObserve: 30.4 GB**, during compaction. It held 25.9 GB of one-minute
+  files at the end of the backfill. Merging then added the new files before the
+  merged-away inputs were deleted 10 minutes later.
+- **GreptimeDB: 16.2 GB**, during its post-backfill flush and compaction. Its
+  peak during the backfill itself was 14.8 GB.
+- **M3DB: 14.5 GB**, during the backfill.
 
 ## How this differs from RESULTS.md
 
 - **Hardware:** an M6 Mac mini on its internal SSD, not an `m7gd.4xlarge`
-  under a 12 CPU / 24 GB container limit. OpenObserve's unfiltered histogram at
-  6h takes 1.9 s here and 3.7 s on EKS. Compare the systems with each other, not
-  with RESULTS.md.
+  under a 12 CPU / 24 GB container limit, and OpenObserve v1.2.0 rather than
+  v1.1.1. OpenObserve's unfiltered histogram at 6h takes 1.9 s here and 3.7 s
+  on EKS. Compare the systems with each other, not with RESULTS.md.
 - **Measured over localhost:** the minis are on Wi-Fi only, and their ping
   jitters 6–97 ms, more than most OpenObserve cells. So each box generated its
   own data and ran its own queries. The query runner (curl + python) is idle
   between requests, and nothing else ran during the passes.
 - **The load generator shared each box during ingest.** It used about half a
-  core on each, the same cost for every system. The rates above are what each
+  core beside OpenObserve and GreptimeDB; it was not sampled on M3DB's box. The rates above are what each
   system sustained on this load, not each system's maximum ingest rate.
-- **One run per system:** each system ran once on one box, after a fresh
-  backfill. GreptimeDB's layout effect, described above, shows that a second
-  load can query differently.
+- **One load per system reported:** each system is reported from one fresh
+  backfill on one box. OpenObserve and GreptimeDB were also loaded once before.
+  OpenObserve's earlier load queried within 1–2% of this one. GreptimeDB's did
+  not, as described above.
 
 Raw data stays local, like every run (`results/` is gitignored).
 
@@ -230,10 +237,16 @@ Pass stamps:
 | GreptimeDB | `20261129T160008Z` | `20261129T162114Z` |
 | M3DB | `20261129T145924Z` | `20261129T174231Z` |
 
-To re-run on a box, against its own system, run this twice back to back and
-pool the two passes:
+To re-run on a box, against its own system, run this twice back to back:
 
 ```bash
 SYSTEMS_PROFILE=minis SYSTEMS_FILTER=greptimedb \
 END_TIME=1790589600 bench/run-benchmark.sh
 ```
+
+M3DB's second pass added
+`SINGLE_RUN_CELLS="histogram-unfiltered:1h histogram-unfiltered:3h histogram-unfiltered:6h"`.
+
+The medians above pool both passes' `raw.csv` per cell and round half up.
+`bench/summarize.py` reads one `raw.csv` at a time, and it rounds half to
+even.

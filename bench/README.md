@@ -11,7 +11,8 @@ and `o2-parquet` (reported as OpenObserve) — `SYSTEMS` in `config.sh`. Those l
 `SYSTEMS_PROFILE=minis` swaps that list for the Mac mini round's `m3db`,
 `greptimedb` and `o2-parquet`, each running natively on its own mini. Each mini
 measures only its own system over localhost, so set `SYSTEMS_FILTER` to its
-label there. See
+label there. The bases default to localhost; `O2_MINI_BASE`, `M3DB_BASE` and
+`GREPTIME_BASE` override them. See
 [RESULTS-m3db-greptimedb.md](../RESULTS-m3db-greptimedb.md#how-this-differs-from-resultsmd).
 
 ## Order of operations
