@@ -20,7 +20,7 @@ cells fastest**:
   answer it within 600 s on any request.
 
 Ingest is the closer race:
-- **Accepting the data:** OpenObserve took the backfill in **14 m 40 s** at
+- **Accepting the data:** OpenObserve took the backfill in **14 m 32 s** at
   2.7 core-seconds per million samples. GreptimeDB took 18 m 17 s at 3.4, and
   M3DB took **4 h 32 m** at about 52.
 - **Including compaction:** once OpenObserve's compaction is counted,
@@ -62,11 +62,19 @@ seed and flags, every box received the same samples.
     remote-write samples, both 2,218,011,632 with 0 errors. Neither counter
     counts what M3DB stores; the series counts below agree.
 
-| System | Backfill | Rate | Server CPU | per M samples | Peak memory | Disk at the end |
-| --- | --- | --- | --- | --- | --- | --- |
-| **OpenObserve** | **14 m 40 s** | **2.52M samples/s** | 6,032 core-s (6.9 cores) | **2.7 core-s** | 6.1 GB | 25.9 GB, uncompacted |
-| GreptimeDB | 18 m 17 s | 2.02M samples/s | 7,639 core-s (7.0 cores) | 3.4 core-s | 3.6 GB | 12.8 GB |
-| M3DB | 4 h 32 m 04 s | 0.136M samples/s | ≈ 115,000 core-s (7.0 cores) | ≈ 52 core-s | 14.4 GB | 11.9 GB |
+| System | Backfill | Rate | Server CPU | per M samples | Peak memory | Disk when the backfill ended | Disk settled |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **OpenObserve** | **14 m 32 s** | **2.54M samples/s** | 6,032 core-s (6.9 cores) | **2.7 core-s** | 6.1 GB | 25.9 GB | **2.29 GB** |
+| GreptimeDB | 18 m 17 s | 2.02M samples/s | 7,639 core-s (7.0 cores) | 3.4 core-s | 3.6 GB | 12.8 GB | 8.94 GB |
+| M3DB | 4 h 32 m 04 s | 0.136M samples/s | ≈ 115,000 core-s (7.0 cores) | ≈ 52 core-s | 14.4 GB | 11.9 GB | 5.70 GB |
+
+**Durations and rates** are the load generator's own. CPU is summed over the
+backfill window from the samples.
+
+**OpenObserve's 25.9 GB at the end of the backfill is uncompacted.**
+Compaction was off for the backfill, as in the published procedure, so it held
+one-minute files. In normal running it compacts while data arrives. The
+settled column is what each system keeps; see [Storage](#storage).
 
 The load generator used 0.5–0.6 cores and 2.0 GB beside OpenObserve and
 GreptimeDB.
@@ -87,9 +95,9 @@ measured from the end of the backfill.
 
 | System | Settled after | Server CPU | Peak memory | What it waited for |
 | --- | --- | --- | --- | --- |
-| M3DB | ~15 min | ≈ 230 core-s | 17.1 GB | cold-write flush finished (last activity 4 min after the backfill), then 10 min idle |
+| M3DB | ~15 min | ≈ 230 core-s | 17.1 GB | cold-write flush: last busy minute 4 min after the backfill, disk stable from 9 min, then 5 more minutes unchanged |
 | OpenObserve | 19.6 min | 2,127 core-s | 7.1 GB | `file_list` full after 2.0 min; compaction switched on, merged 2,153 → 495 files in ~5 min, merged-away inputs deleted after `ZO_COMPACT_DELETE_FILES_DELAY_MINUTES=10` |
-| GreptimeDB | 24.4 min | 610 core-s | 5.2 GB | own compaction (42 → 18 SST files), periodic memtable flush (19), then 10 min idle |
+| GreptimeDB | 24.4 min | 610 core-s | 5.2 GB | own compaction, a periodic memtable flush 14 min after the backfill, then 10 min idle |
 
 **Total CPU to ingest and settle** (adding the two tables above):
 
@@ -163,9 +171,9 @@ GreptimeDB answers the filtered histograms in about 4.2 s at every window,
 30m included. Its query profile (`TQL ANALYZE`) shows why:
 - **Rows read:** the scan reads 1.9B of the 2.2B rows and then keeps the ~3M
   that match.
-- **No time pruning:** the data region holds 16 of the 19 SST files. After
-  compaction, 12 of those 16 each span almost the whole 7 hours, so the time
-  range prunes almost nothing.
+- **No time pruning:** the data region holds 16 SST files. After compaction,
+  12 of them each span almost the whole 7 hours, so the time range prunes
+  almost nothing.
 - **No help from the index:** `path` is the 8th column of the sort key, and its
   index excluded almost nothing.
 
@@ -199,7 +207,7 @@ After settling:
 | --- | --- | --- |
 | **OpenObserve** | **2.29 GB** | data 1.540 GB + `.midx` (metrics index) 0.673 GB, 495 + 495 files; metadata 10 MB; the rest GeoIP data (61 MB) |
 | M3DB | 5.70 GB | filesets 5.4 GB, etcd 0.13 GB, index 17 MB; the other 0.15 GB not broken down |
-| GreptimeDB | 8.94 GB | 19 SSTs 7.24 GB, index 2.2 MB, manifests 0.3 MB; the other 1.7 GB of the data directory not broken down |
+| GreptimeDB | 8.94 GB | data region 16 SSTs 7.23 GB, index 2.2 MB, manifests 0.3 MB; the other 1.7 GB of the data directory not broken down |
 
 **Peak disk**, from the 30-second samples:
 - **OpenObserve: 30.4 GB**, during compaction. It held 25.9 GB of one-minute
@@ -224,10 +232,16 @@ After settling:
   system sustained on this load, not each system's maximum ingest rate.
 - **One load per system reported:** each system is reported from one fresh
   backfill on one box. OpenObserve and GreptimeDB were also loaded once before.
-  OpenObserve's earlier load queried within 1–2% of this one. GreptimeDB's did
-  not, as described above.
+  OpenObserve's earlier load's 16-cell geomean was within 1% of this one's,
+  and every cell was within 1 ms or 3%. GreptimeDB's earlier load was not
+  close, as described above.
 
-Raw data stays local, like every run (`results/` is gitignored).
+Raw data stays local, like every run (`results/` is gitignored). It includes:
+- each box's `raw.csv` per pass;
+- the 5-second resource samples and phase markers;
+- the load generator's summaries;
+- the stored-sample counts;
+- GreptimeDB's `TQL ANALYZE` output for the filtered query.
 
 Pass stamps:
 
