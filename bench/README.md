@@ -79,7 +79,7 @@ scan volume does.
 | `SINGLE_RUN_CELLS` | empty | Cells to record once instead of `RUNS`, e.g. `histogram-unfiltered:6h` |
 | `PATH_FILTER` | `/api/bar` | The `$path` in queries 3 and 4. One of the four heavy paths — see `config.sh` |
 | `CURL_TIMEOUT` | `700` | Must exceed the servers' own 600s query timeout |
-| `SYSTEMS_FILTER` | — | Substring; run one system only |
+| `SYSTEMS_FILTER` | — | Substring; keep only the matching systems, in every script |
 | `QUERY_FILTER` | — | Substring; run one query only |
 | `O2_USER` / `O2_PASS` | `root@example.com` / `Complexpass#123` | Must match the OpenObserve values files |
 

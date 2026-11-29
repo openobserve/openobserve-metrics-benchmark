@@ -40,6 +40,17 @@ SYSTEMS=(
   "o2-parquet|${O2_PARQUET_BASE}|${O2_USER}:${O2_PASS}"
 )
 
+# SYSTEMS_FILTER (a substring of the label) keeps only the matching systems,
+# for every script -- cardinality.sh included.
+if [[ -n "${SYSTEMS_FILTER:-}" ]]; then
+  _kept=()
+  for _e in "${SYSTEMS[@]}"; do
+    [[ "${_e%%|*}" == *"${SYSTEMS_FILTER}"* ]] && _kept+=("${_e}")
+  done
+  (( ${#_kept[@]} > 0 )) || { echo "error: SYSTEMS_FILTER=${SYSTEMS_FILTER} matches no system" >&2; exit 1; }
+  SYSTEMS=("${_kept[@]}")
+fi
+
 # -----------------------------------------------------------------------------
 # Query parameters
 # -----------------------------------------------------------------------------
