@@ -68,31 +68,53 @@ if [[ "${1:-}" == "paths" ]]; then
   exit 0
 fi
 
+# Every metric the load generator writes. The total is the sum of their
+# count()s rather than count({__name__=~".+"}), which OpenObserve does not
+# answer: v1.1.1 and v1.2.0 reject it ("metric name is required"), earlier
+# releases returned an empty result. A sum cannot see series outside this list.
 METRICS=(
   "codelab_api_request_duration_seconds_bucket"
   "codelab_api_request_duration_seconds_count"
+  "codelab_api_request_duration_seconds_sum"
   "codelab_api_requests_total"
+  "codelab_api_request_errors_total"
+  "codelab_api_http_requests_in_progress"
 )
 
 echo "==> counts as of ${AT_TS} ($(python3 -c "import datetime,sys;print(datetime.datetime.fromtimestamp(int(sys.argv[1])).isoformat())" "${AT_TS}") local)"
 echo
 printf '%-14s %s\n' "system" "series count"
+
+# Running total per system, in SYSTEMS order; emptied once any count fails.
+totals=()
+for i in "${!SYSTEMS[@]}"; do totals[i]=0; done
+
 for metric in "${METRICS[@]}"; do
   echo
   echo "### ${metric}"
-  for entry in "${SYSTEMS[@]}"; do
-    IFS='|' read -r sys base auth <<< "${entry}"
+  for i in "${!SYSTEMS[@]}"; do
+    IFS='|' read -r sys base auth <<< "${SYSTEMS[i]}"
     printf '  %-14s ' "${sys}"
-    q "${base}" "${auth}" "count(${metric})"
+    n="$(q "${base}" "${auth}" "count(${metric})")"
+    echo "${n}"
+    if [[ -n "${totals[i]}" && "${n//,/}" =~ ^[0-9]+$ ]]; then
+      totals[i]=$(( totals[i] + ${n//,/} ))
+    else
+      totals[i]=""
+    fi
   done
 done
 
 echo
-echo "### total active series (all metrics)"
-for entry in "${SYSTEMS[@]}"; do
-  IFS='|' read -r sys base auth <<< "${entry}"
+echo "### total (all ${#METRICS[@]} metrics)"
+for i in "${!SYSTEMS[@]}"; do
+  IFS='|' read -r sys _ _ <<< "${SYSTEMS[i]}"
   printf '  %-14s ' "${sys}"
-  q "${base}" "${auth}" 'count({__name__=~".+"})'
+  if [[ -n "${totals[i]}" ]]; then
+    python3 -c 'import sys; print(f"{int(sys.argv[1]):,}")' "${totals[i]}"
+  else
+    echo "(not every metric answered)"
+  fi
 done
 
 cat <<'EOF'
@@ -101,6 +123,7 @@ For reference, the v5 backfill at -num-nodes=14 (deploy/fake-webserver/)
 produces, on every system:
   codelab_api_request_duration_seconds_bucket   1,179,360 series
   codelab_api_request_duration_seconds_count       45,360 series
+  total, all six metrics                        1,338,330 series
 The bucket count is exactly 26x the _count -- the histogram has 25 explicit
 buckets plus +Inf. If your ratio is not 26, your load generator differs.
 
