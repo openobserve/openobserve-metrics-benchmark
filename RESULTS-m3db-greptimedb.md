@@ -12,7 +12,9 @@ recorded runs**, rounded half up. Bold is the fastest system in that row.
 On the same 1.34M-series dataset, OpenObserve answers **every one of the 16
 cells fastest**:
 - **Overall:** geomean 58 ms against GreptimeDB's 4,355 ms, so 1.3% of
-  GreptimeDB's latency.
+  GreptimeDB's latency. GreptimeDB's filtered queries depend on how its
+  compaction lays out the files. An earlier load of the same data gave it a
+  1,061 ms geomean, or 5.5% — see [below](#greptimedbs-filtered-queries-depend-on-its-file-layout).
 - **M3DB:** on the 14 cells it answered, OpenObserve's geomean is 0.73% of
   M3DB's (36 ms against 4,971 ms).
 - **The heaviest query:** the histogram over all 1,179,360 bucket series with
@@ -53,14 +55,17 @@ Ingest is the closer race:
 
 Each box ran its own copy of the backfill against localhost. With the same
 seed and flags, every box received the same samples.
-- **Totals:** each system received **2,218,011,632 samples** (1,680 points ×
-  1,338,330 series) in 222,369 requests, with **0 retries and 0 rejected**.
+- **Totals:** each system received **2,218,011,632 samples** in 222,369
+  requests, with **0 retries and 0 rejected**.
+- **Series:** 1,680 points per series, and 1,338,330 series by the end. The
+  count grows during the backfill as the simulated nodes add label sets.
 - **Checked afterwards:**
   - OpenObserve held exactly that many: `SUM(records)` over `file_list`.
   - GreptimeDB held exactly that many: `count(*)` on the physical table.
-  - M3DB accepted exactly that many: commit-log writes and coordinator
-    remote-write samples, both 2,218,011,632 with 0 errors. Neither counter
-    counts what M3DB stores; the series counts below agree.
+  - M3DB accepted exactly that many: `commitlog_writes_success`
+    2,218,011,632, `commitlog_writes_errors` 0, and 222,369 successful
+    coordinator remote writes with no 4xx or 5xx. Neither counter counts what
+    M3DB stores; the series counts below agree.
 
 | System | Backfill | Rate | Server CPU | per M samples | Peak memory | Disk when the backfill ended | Disk settled |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -95,7 +100,7 @@ measured from the end of the backfill.
 
 | System | Settled after | Server CPU | Peak memory | What it waited for |
 | --- | --- | --- | --- | --- |
-| M3DB | ~15 min | ≈ 230 core-s | 17.1 GB | cold-write flush: last busy minute 4 min after the backfill, disk stable from 9 min, then 5 more minutes unchanged |
+| M3DB | ~15 min | ≈ 110–230 core-s (estimated from %CPU readings) | 17.1 GB | cold-write flush: last busy minute 4 min after the backfill, disk stable from 9 min, then 5 more minutes unchanged |
 | OpenObserve | 19.6 min | 2,127 core-s | 7.1 GB | `file_list` full after 2.0 min; compaction switched on, merged 2,153 → 495 files in ~5 min, merged-away inputs deleted after `ZO_COMPACT_DELETE_FILES_DELAY_MINUTES=10` |
 | GreptimeDB | 24.4 min | 610 core-s | 5.2 GB | own compaction, a periodic memtable flush 14 min after the backfill, then 10 min idle |
 
@@ -126,7 +131,7 @@ Verified at `END_TIME` on every system with `bench/cardinality.sh`:
 
 ## Results
 
-No restarts. The only errors are M3DB's two timeout cells.
+No restarts during the query passes. The only errors are M3DB's two timeout cells.
 
 | Query | Window | M3DB | GreptimeDB | OpenObserve |
 | --- | --- | --- | --- | --- |
@@ -168,17 +173,14 @@ failed:
 ### GreptimeDB's filtered queries depend on its file layout
 
 GreptimeDB answers the filtered histograms in about 4.2 s at every window,
-30m included. Its query profile (`TQL ANALYZE`) shows why:
-- **Rows read:** the scan reads 1.9B of the 2.2B rows and then keeps the ~3M
-  that match.
-- **No time pruning:** the data region holds 16 SST files. After compaction,
-  12 of them each span almost the whole 7 hours, so the time range prunes
-  almost nothing.
-- **No help from the index:** `path` is the 8th column of the sort key, and its
-  index excluded almost nothing.
+30m included. Its SST manifest and its query profile (`TQL ANALYZE`) show why:
+- **File layout:** after compaction, 10 of the data region's 15 SST files each
+  span 4.7–6.8 of the 7 hours. A 30-minute window cannot skip them by time.
+- **The 30m query:** it selects 12 files holding 1.89B rows (5.9 GB). Its scan
+  spends 54 s of CPU across 12 workers to return 3.0M rows.
 
 An earlier load of the same data on the same box, with the same settings,
-compacted differently. It answered the 30m and 1h filtered windows in 32–40 ms
+compacted differently. It answered the 30m and 1h filtered windows in 32–41 ms
 and the 3h and 6h windows in 2.7–2.9 s. Its 16-cell geomean was 1,061 ms
 against this load's 4,355 ms. That run's files are gone, so its
 layout could not be inspected. The likeliest explanation is that its newest
@@ -207,7 +209,7 @@ After settling:
 | --- | --- | --- |
 | **OpenObserve** | **2.29 GB** | data 1.540 GB + `.midx` (metrics index) 0.673 GB, 495 + 495 files; metadata 10 MB; the rest GeoIP data (61 MB) |
 | M3DB | 5.70 GB | filesets 5.4 GB, etcd 0.13 GB, index 17 MB; the other 0.15 GB not broken down |
-| GreptimeDB | 8.94 GB | data region 16 SSTs 7.23 GB, index 2.2 MB, manifests 0.3 MB; the other 1.7 GB of the data directory not broken down |
+| GreptimeDB | 8.94 GB | data region 15 SSTs 7.23 GB, index 2.2 MB, manifests 0.3 MB; the other 1.7 GB of the data directory not broken down |
 
 **Peak disk**, from the 30-second samples:
 - **OpenObserve: 30.4 GB**, during compaction. It held 25.9 GB of one-minute
@@ -238,6 +240,8 @@ After settling:
 
 Raw data stays local, like every run (`results/` is gitignored). It includes:
 - each box's `raw.csv` per pass;
+- M3DB's write counters;
+- GreptimeDB's SST manifest;
 - the 5-second resource samples and phase markers;
 - the load generator's summaries;
 - the stored-sample counts;
