@@ -174,7 +174,7 @@ failed:
 
 GreptimeDB answers the filtered histograms in about 4.2 s at every window,
 30m included. Its SST manifest and its query profile (`TQL ANALYZE`) show why:
-- **File layout:** after compaction, 10 of the data region's 15 SST files each
+- **File layout:** after compaction, 10 of the data region's 16 SST files each
   span 4.7–6.8 of the 7 hours. A 30-minute window cannot skip them by time.
 - **The 30m query:** it selects 12 files holding 1.89B rows (5.9 GB). Its scan
   spends 54 s of CPU across 12 workers to return 3.0M rows.
@@ -209,7 +209,7 @@ After settling:
 | --- | --- | --- |
 | **OpenObserve** | **2.29 GB** | data 1.540 GB + `.midx` (metrics index) 0.673 GB, 495 + 495 files; metadata 10 MB; the rest GeoIP data (61 MB) |
 | M3DB | 5.70 GB | filesets 5.4 GB, etcd 0.13 GB, index 17 MB; the other 0.15 GB not broken down |
-| GreptimeDB | 8.94 GB | data region 15 SSTs 7.23 GB, index 2.2 MB, manifests 0.3 MB; the other 1.7 GB of the data directory not broken down |
+| GreptimeDB | 8.94 GB | data region 16 SSTs 7.23 GB, index 2.2 MB, manifests 0.3 MB; the other 1.7 GB of the data directory not broken down |
 
 **Peak disk**, from the 30-second samples:
 - **OpenObserve: 30.4 GB**, during compaction. It held 25.9 GB of one-minute
