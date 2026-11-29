@@ -8,6 +8,12 @@ and `o2-parquet` (reported as OpenObserve) — `SYSTEMS` in `config.sh`. Those l
 `SYSTEMS_FILTER`, `drop-caches.sh` and the results use. Remove a line from
 `SYSTEMS` to leave a system out; nothing else depends on the count.
 
+`SYSTEMS_PROFILE=minis` swaps that list for the Mac mini round's `m3db`,
+`greptimedb` and `o2-parquet`, each running natively on its own mini. Each mini
+measures only its own system over localhost, so set `SYSTEMS_FILTER` to its
+label there. See
+[RESULTS-m3db-greptimedb.md](../RESULTS-m3db-greptimedb.md#how-this-differs-from-resultsmd).
+
 ## Order of operations
 
 ```bash
@@ -80,6 +86,7 @@ scan volume does.
 | `PATH_FILTER` | `/api/bar` | The `$path` in queries 3 and 4. One of the four heavy paths — see `config.sh` |
 | `CURL_TIMEOUT` | `700` | Must exceed the servers' own 600s query timeout |
 | `SYSTEMS_FILTER` | — | Substring; keep only the matching systems, in every script |
+| `SYSTEMS_PROFILE` | — | `minis`: the Mac mini round's system list |
 | `QUERY_FILTER` | — | Substring; run one query only |
 | `O2_USER` / `O2_PASS` | `root@example.com` / `Complexpass#123` | Must match the OpenObserve values files |
 

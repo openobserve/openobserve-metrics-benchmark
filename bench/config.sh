@@ -40,6 +40,25 @@ SYSTEMS=(
   "o2-parquet|${O2_PARQUET_BASE}|${O2_USER}:${O2_PASS}"
 )
 
+# SYSTEMS_PROFILE=minis swaps in the Mac mini round's systems: OpenObserve,
+# M3DB and GreptimeDB, each running natively on its own mini and measured from
+# that same box, so the bases default to localhost. On the M3DB mini:
+#   SYSTEMS_PROFILE=minis SYSTEMS_FILTER=m3db ./run-benchmark.sh
+case "${SYSTEMS_PROFILE:-}" in
+  "") ;;
+  minis)
+    : "${O2_MINI_BASE:=http://localhost:5080/api/default/prometheus}"
+    : "${M3DB_BASE:=http://localhost:7201}"
+    : "${GREPTIME_BASE:=http://localhost:4000/v1/prometheus}"
+    SYSTEMS=(
+      "m3db|${M3DB_BASE}|"
+      "greptimedb|${GREPTIME_BASE}|"
+      "o2-parquet|${O2_MINI_BASE}|${O2_USER}:${O2_PASS}"
+    )
+    ;;
+  *) echo "error: unknown SYSTEMS_PROFILE=${SYSTEMS_PROFILE} (known: minis)" >&2; exit 1 ;;
+esac
+
 # SYSTEMS_FILTER (a substring of the label) keeps only the matching systems,
 # for every script -- cardinality.sh included.
 if [[ -n "${SYSTEMS_FILTER:-}" ]]; then
