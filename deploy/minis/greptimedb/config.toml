@@ -1,0 +1,17 @@
+# Non-default settings only (GreptimeDB v1.3.1)
+[http]
+addr = "0.0.0.0:4000"
+timeout = "600s"
+body_limit = "512MB"
+
+[grpc]
+bind_addr = "0.0.0.0:4001"
+
+[mysql]
+addr = "0.0.0.0:4002"
+
+[postgres]
+addr = "0.0.0.0:4003"
+
+[storage]
+data_home = "/path/to/greptime/data"   # absolute path to the data directory

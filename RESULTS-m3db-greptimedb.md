@@ -255,7 +255,9 @@ Pass stamps:
 | GreptimeDB | `20261129T160008Z` | `20261129T162114Z` |
 | M3DB | `20261129T145924Z` | `20261129T174231Z` |
 
-To re-run on a box, against its own system, run this twice back to back:
+Each system's settings and launch scripts, the backfill and the resource
+sampler are in [deploy/minis/](deploy/minis/). To re-run on a box, against
+its own system, run this twice back to back:
 
 ```bash
 SYSTEMS_PROFILE=minis SYSTEMS_FILTER=greptimedb \
