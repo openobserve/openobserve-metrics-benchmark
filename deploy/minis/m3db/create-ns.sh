@@ -1,0 +1,5 @@
+#!/bin/bash
+# Run once after the first start: one placement (16 shards) and one unaggregated
+# namespace with cold writes on, because the samples are two months old.
+curl -sS -X POST localhost:7201/api/v1/services/m3db/placement/init -H 'Content-Type: application/json' -d '{"num_shards":16,"replication_factor":1,"instances":[{"id":"m3db_local","isolation_group":"local","zone":"embedded","weight":100,"endpoint":"127.0.0.1:9000","hostname":"127.0.0.1","port":9000}]}' | head -c 200; echo
+curl -sS -X POST localhost:7201/api/v1/services/m3db/namespace -H 'Content-Type: application/json' -d '{"name":"default","options":{"bootstrapEnabled":true,"flushEnabled":true,"writesToCommitLog":true,"cleanupEnabled":true,"snapshotEnabled":true,"repairEnabled":false,"coldWritesEnabled":true,"retentionOptions":{"retentionPeriodDuration":"2160h","blockSizeDuration":"2h","bufferFutureDuration":"10m","bufferPastDuration":"10m","blockDataExpiry":true,"blockDataExpiryAfterNotAccessPeriodDuration":"5m"},"indexOptions":{"enabled":true,"blockSizeDuration":"2h"},"aggregationOptions":{"aggregations":[{"aggregated":false}]}}}'

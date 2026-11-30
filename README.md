@@ -27,8 +27,9 @@ the dataset is reproducible byte for byte: same seed and flags, same samples.
 ## Results
 
 Measured numbers are in [RESULTS.md](RESULTS.md).
+OpenObserve against M3DB and GreptimeDB, on Mac minis: [RESULTS-m3db-greptimedb.md](RESULTS-m3db-greptimedb.md).
 
-**The latest round (2026-10-15)** put Prometheus, Mimir, VictoriaMetrics and
+**The 2026-10-15 round** put Prometheus, Mimir, VictoriaMetrics and
 OpenObserve `v1.1.1` on one backfilled dataset — 1,338,330 series, 2.22B
 samples — at 12 CPU / 24 GB each. The query that scans everything,
 `histogram_quantile` over all 1,179,360 bucket series with a 6-hour window:

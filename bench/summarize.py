@@ -21,11 +21,13 @@ from collections import defaultdict
 # hardcoded version in a label goes stale silently and mislabels a whole report,
 # so the version half is read from the run's own metadata instead -- see
 # system_labels().
-SYSTEM_ORDER = ["prometheus", "mimir", "vm", "o2-parquet"]
+SYSTEM_ORDER = ["prometheus", "mimir", "vm", "m3db", "greptimedb", "o2-parquet"]
 SYSTEM_LABEL = {
     "prometheus": "Prometheus",
     "mimir": "Mimir",
     "vm": "VictoriaMetrics",
+    "m3db": "M3DB",
+    "greptimedb": "GreptimeDB",
     "o2-parquet": "OpenObserve",
 }
 QUERY_LABEL = {

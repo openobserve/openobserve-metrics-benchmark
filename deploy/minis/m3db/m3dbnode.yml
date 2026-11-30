@@ -1,0 +1,22 @@
+# Based on src/dbnode/config/m3dbnode-local-etcd.yml (coordinator: {} / db: {} = all defaults, embedded etcd)
+coordinator:
+  listenAddress: 0.0.0.0:7201
+  limits:
+    perQuery:
+      maxFetchedSeries: 5000000
+      maxFetchedDocs: 20000000
+  query:
+    timeout: 600s
+    prometheus:
+      maxSamplesPerQuery: 100000000000
+
+db:
+  filesystem:
+    filePathPrefix: /path/to/m3/data   # absolute path to the data directory
+  limits:
+    maxRecentlyQueriedSeriesBlocks:
+      value: 0
+      lookback: 15s
+  client:
+    fetchTimeout: 600s
+    writeTimeout: 60s
